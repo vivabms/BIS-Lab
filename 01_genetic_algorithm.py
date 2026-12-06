@@ -96,3 +96,28 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Genetic Algorithm for Function Optimization ===
+Maximizing f(x) = -x^2 + 10x
+
+Enter population size [default 20]:
+Enter mutation rate (0-1) [default 0.1]:
+Enter crossover rate (0-1) [default 0.8]:
+Enter number of generations [default 30]:
+Enter lower bound of x [default 0.0]:
+Enter upper bound of x [default 10.0]:
+Generation   1 | Best x = 4.788323 | Best f(x) = 24.955193
+Generation   5 | Best x = 4.994960 | Best f(x) = 24.999975
+Generation  10 | Best x = 4.994960 | Best f(x) = 24.999975
+Generation  15 | Best x = 4.994960 | Best f(x) = 24.999975
+Generation  20 | Best x = 4.994960 | Best f(x) = 24.999975
+Generation  25 | Best x = 4.994960 | Best f(x) = 24.999975
+Generation  30 | Best x = 4.994960 | Best f(x) = 24.999975
+
+--- Best Solution Found ---
+x = 4.994960
+f(x) = 24.999975
+"""

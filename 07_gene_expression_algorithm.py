@@ -118,3 +118,26 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Gene Expression Algorithm (GEA) ===
+Minimizing f(x, y) = (x - 2)^2 + (y + 3)^2
+
+Enter population size [default 20]:
+Enter number of genes (even number, e.g. 16) [default 16]:
+Enter mutation rate (0-1) [default 0.05]:
+Enter crossover rate (0-1) [default 0.8]:
+Enter number of generations [default 40]:
+Generation   1 | Expressed (x, y) = (2.941176, -1.137255) | Best f(x, y) = 4.355632
+Generation  10 | Expressed (x, y) = (2.078431, -3.333333) | Best f(x, y) = 0.117263
+Generation  20 | Expressed (x, y) = (2.078431, -3.019608) | Best f(x, y) = 0.006536
+Generation  30 | Expressed (x, y) = (2.000000, -3.019608) | Best f(x, y) = 0.000384
+Generation  40 | Expressed (x, y) = (2.000000, -3.019608) | Best f(x, y) = 0.000384
+
+--- Best Solution Found ---
+Best Genetic Sequence: 1001100101011001
+Expressed Solution (x, y) = (2.000000, -3.019608)
+f(x, y) = 0.000384
+"""

@@ -79,3 +79,26 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Particle Swarm Optimization (PSO) ===
+Minimizing f(x, y) = x^2 + y^2
+
+Enter number of particles [default 20]:
+Enter inertia weight (w) [default 0.5]:
+Enter cognitive coefficient (c1) [default 1.5]:
+Enter social coefficient (c2) [default 1.5]:
+Enter number of iterations [default 50]:
+Iteration   1 | Best Position = (0.604301, -1.287202) | Best f(x, y) = 2.022069
+Iteration  10 | Best Position = (-0.026599, -0.017229) | Best f(x, y) = 0.001004
+Iteration  20 | Best Position = (-0.000840, 0.002346) | Best f(x, y) = 0.000006
+Iteration  30 | Best Position = (0.000014, 0.000034) | Best f(x, y) = 0.000000
+Iteration  40 | Best Position = (0.000014, 0.000009) | Best f(x, y) = 0.000000
+Iteration  50 | Best Position = (-0.000001, 0.000002) | Best f(x, y) = 0.000000
+
+--- Best Solution Found ---
+Position (x, y) = (-0.000001, 0.000002)
+f(x, y) = 0.000000
+"""

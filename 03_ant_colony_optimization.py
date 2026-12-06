@@ -123,3 +123,29 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Ant Colony Optimization (ACO) for TSP ===
+
+Use default 5 sample cities? (y/n) [default y]:
+Enter number of ants [default 10]:
+Enter pheromone importance (alpha) [default 1.0]:
+Enter heuristic importance (beta) [default 2.0]:
+Enter evaporation rate (rho, 0-1) [default 0.5]:
+Enter initial pheromone value [default 1.0]:
+Enter number of iterations [default 30]:
+Iteration   1 | Best Route = [4, 2, 0, 1, 3, 4] | Best Distance = 22.3510
+Iteration   5 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+Iteration  10 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+Iteration  15 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+Iteration  20 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+Iteration  25 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+Iteration  30 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+
+--- Best Solution Found ---
+Cities: [(0.0, 0.0), (1.0, 5.0), (5.0, 2.0), (6.0, 6.0), (8.0, 3.0)]
+Optimal Route: [0, 1, 3, 4, 2, 0]
+Shortest Distance: 22.3510
+"""

@@ -117,3 +117,28 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Parallel Cellular Algorithm ===
+Minimizing f(x, y) = x^2 + y^2
+
+Enter grid rows [default 4]:
+Enter grid columns [default 4]:
+Enter neighborhood (von_neumann/moore) [default von_neumann]:
+Enter number of iterations [default 30]:
+Total cells: 16 (4x4 grid, von_neumann neighborhood)
+
+Iteration   1 | Best Cell = (0.448781, 0.282659) | Best f(x, y) = 0.281301
+Iteration   5 | Best Cell = (-0.296691, 0.050117) | Best f(x, y) = 0.090537
+Iteration  10 | Best Cell = (-0.004466, 0.014754) | Best f(x, y) = 0.000238
+Iteration  15 | Best Cell = (-0.004466, 0.014754) | Best f(x, y) = 0.000238
+Iteration  20 | Best Cell = (-0.004466, 0.014754) | Best f(x, y) = 0.000238
+Iteration  25 | Best Cell = (0.000350, -0.009912) | Best f(x, y) = 0.000098
+Iteration  30 | Best Cell = (0.000350, -0.009912) | Best f(x, y) = 0.000098
+
+--- Best Solution Found ---
+Position (x, y) = (0.000350, -0.009912)
+f(x, y) = 0.000098
+"""

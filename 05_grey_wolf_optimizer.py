@@ -88,3 +88,23 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Grey Wolf Optimizer (GWO) ===
+Minimizing f(x, y) = (x - 1)^2 + (y - 4)^2
+
+Enter number of wolves (min 3) [default 20]:
+Enter number of iterations [default 50]:
+Iteration   1 | Alpha = (-1.256749, 4.246943) | Best f(x, y) = 5.153896
+Iteration  10 | Alpha = (1.077547, 4.032093) | Best f(x, y) = 0.007043
+Iteration  20 | Alpha = (1.060508, 4.025413) | Best f(x, y) = 0.004307
+Iteration  30 | Alpha = (0.980271, 3.990376) | Best f(x, y) = 0.000482
+Iteration  40 | Alpha = (1.006528, 3.983819) | Best f(x, y) = 0.000304
+Iteration  50 | Alpha = (1.001373, 3.998141) | Best f(x, y) = 0.000005
+
+--- Best Solution Found ---
+Position (x, y) = (1.001373, 3.998141)
+f(x, y) = 0.000005
+"""

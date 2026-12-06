@@ -97,3 +97,24 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+"""
+Sample Output (using default inputs):
+=== Cuckoo Search (CS) Optimization ===
+Minimizing f(x, y) = (x - 3)^2 + (y + 2)^2
+
+Enter number of nests [default 20]:
+Enter discovery probability (pa, 0-1) [default 0.25]:
+Enter number of iterations [default 50]:
+Iteration   1 | Best Nest = (4.712487, -5.344710) | Best f(x, y) = 14.119698
+Iteration  10 | Best Nest = (2.616851, -2.467380) | Best f(x, y) = 0.365247
+Iteration  20 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
+Iteration  30 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
+Iteration  40 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
+Iteration  50 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
+
+--- Best Solution Found ---
+Position (x, y) = (3.063410, -2.187506)
+f(x, y) = 0.039179
+"""
