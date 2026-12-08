@@ -1,15 +1,15 @@
-"""Genetic Algorithm (GA) for Function Optimization.
+"""Genetic Algorithm (GA) for Employee Shift Scheduling.
 
-Finds the maximum of f(x) = -x^2 + 10x on a user-specified interval.
+Optimizes employee shift assignments to minimize total labour cost
+while satisfying shift coverage requirements.
 """
 
 import random
 
-
-# 1. Define the Problem
-def fitness_function(x: float) -> float:
-    """Objective function to maximize: f(x) = -x^2 + 10x (max at x = 5, f(5) = 25)."""
-    return -(x ** 2) + 10 * x
+SHIFT_NAMES = ["Morning", "Afternoon", "Night"]
+BASE_SHIFT_COSTS = [400, 500, 600]
+MISMATCH_PENALTY = 150
+UNCOVERED_PENALTY = 2000
 
 
 def get_input(prompt: str, default, cast_type):
@@ -17,81 +17,95 @@ def get_input(prompt: str, default, cast_type):
     return cast_type(raw) if raw else default
 
 
-def tournament_selection(population, fitnesses, k: int = 3):
-    selected = random.sample(list(zip(population, fitnesses)), k=min(k, len(population)))
-    return max(selected, key=lambda item: item[1])[0]
+def shift_name(index: int) -> str:
+    return SHIFT_NAMES[index] if index < len(SHIFT_NAMES) else f"Shift {index + 1}"
 
 
-def crossover(parent1: float, parent2: float, crossover_rate: float) -> tuple[float, float]:
-    if random.random() < crossover_rate:
-        alpha = random.random()
-        child1 = alpha * parent1 + (1 - alpha) * parent2
-        child2 = alpha * parent2 + (1 - alpha) * parent1
-        return child1, child2
-    return parent1, parent2
+def shift_cost(index: int) -> int:
+    return BASE_SHIFT_COSTS[index % len(BASE_SHIFT_COSTS)]
 
 
-def mutate(individual: float, mutation_rate: float, low: float, high: float) -> float:
-    if random.random() < mutation_rate:
-        step = (high - low) * 0.1
-        individual += random.uniform(-step, step)
-        individual = max(low, min(high, individual))
-    return individual
+def schedule_cost(schedule: list[int], num_shifts: int) -> int:
+    """Compute total labour cost plus penalty for uncovered shifts."""
+    total_cost = 0
+    covered = set()
+    for emp_idx, shift_idx in enumerate(schedule):
+        covered.add(shift_idx)
+        total_cost += shift_cost(shift_idx)
+        if shift_idx != emp_idx % num_shifts:
+            total_cost += MISMATCH_PENALTY
+
+    required_coverage = min(len(schedule), num_shifts)
+    missing = max(0, required_coverage - len(covered))
+    return total_cost + missing * UNCOVERED_PENALTY
+
+
+def tournament_selection(population: list[list[int]], costs: list[int], k: int = 3) -> list[int]:
+    candidates = random.sample(list(zip(population, costs)), k=min(k, len(population)))
+    return min(candidates, key=lambda item: item[1])[0][:]
+
+
+def crossover(parent1: list[int], parent2: list[int], rate: float = 0.8) -> tuple[list[int], list[int]]:
+    if random.random() < rate and len(parent1) > 1:
+        point = random.randint(1, len(parent1) - 1)
+        return parent1[:point] + parent2[point:], parent2[:point] + parent1[point:]
+    return parent1[:], parent2[:]
+
+
+def mutate(schedule: list[int], num_shifts: int, rate: float = 0.15) -> list[int]:
+    return [
+        random.randrange(num_shifts) if random.random() < rate else shift
+        for shift in schedule
+    ]
 
 
 def main():
-    print("=== Genetic Algorithm for Function Optimization ===")
-    print("Maximizing f(x) = -x^2 + 10x\n")
+    print("=== Genetic Algorithm: Employee Shift Scheduling ===\n")
 
-    # 2. Initialize Parameters
-    pop_size = get_input("Enter population size", 20, int)
-    mutation_rate = get_input("Enter mutation rate (0-1)", 0.1, float)
-    crossover_rate = get_input("Enter crossover rate (0-1)", 0.8, float)
-    generations = get_input("Enter number of generations", 30, int)
-    low = get_input("Enter lower bound of x", 0.0, float)
-    high = get_input("Enter upper bound of x", 10.0, float)
+    # Input employees, shifts, population size, and generations
+    num_employees = max(1, get_input("Enter number of employees", 3, int))
+    num_shifts = max(1, get_input("Enter number of shifts", 3, int))
+    pop_size = max(2, get_input("Enter population size", 20, int))
+    generations = max(1, get_input("Enter generations", 100, int))
 
-    # 3. Create Initial Population
-    population = [random.uniform(low, high) for _ in range(pop_size)]
+    # Initialize random schedules
+    population = [
+        [random.randrange(num_shifts) for _ in range(num_employees)]
+        for _ in range(pop_size)
+    ]
 
-    best_individual = population[0]
-    best_fitness = fitness_function(best_individual)
+    best_schedule = population[0][:]
+    best_cost = schedule_cost(best_schedule, num_shifts)
 
-    # 8. Iteration across generations
+    # Evolve schedules across generations
     for gen in range(1, generations + 1):
-        # 4. Evaluate Fitness
-        fitnesses = [fitness_function(ind) for ind in population]
+        costs = [schedule_cost(ind, num_shifts) for ind in population]
 
-        for ind, fit in zip(population, fitnesses):
-            if fit > best_fitness:
-                best_fitness = fit
-                best_individual = ind
+        for ind, cost in zip(population, costs):
+            if cost < best_cost:
+                best_cost = cost
+                best_schedule = ind[:]
 
-        new_population = []
+        # Elitism: preserve best schedule
+        new_population = [best_schedule[:]]
         while len(new_population) < pop_size:
-            # 5. Selection
-            p1 = tournament_selection(population, fitnesses)
-            p2 = tournament_selection(population, fitnesses)
-
-            # 6. Crossover
-            c1, c2 = crossover(p1, p2, crossover_rate)
-
-            # 7. Mutation
-            c1 = mutate(c1, mutation_rate, low, high)
-            c2 = mutate(c2, mutation_rate, low, high)
-
-            new_population.append(c1)
+            p1 = tournament_selection(population, costs)
+            p2 = tournament_selection(population, costs)
+            c1, c2 = crossover(p1, p2)
+            new_population.append(mutate(c1, num_shifts))
             if len(new_population) < pop_size:
-                new_population.append(c2)
+                new_population.append(mutate(c2, num_shifts))
 
         population = new_population
-        if gen == 1 or gen % 5 == 0 or gen == generations:
-            print(f"Generation {gen:3d} | Best x = {best_individual:.6f} | Best f(x) = {best_fitness:.6f}")
 
-    # 9. Output the Best Solution
-    print("\n--- Best Solution Found ---")
-    print(f"x = {best_individual:.6f}")
-    print(f"f(x) = {best_fitness:.6f}")
+        if gen == 1 or gen % 20 == 0 or gen == generations:
+            print(f"Generation {gen:3d} | Best Cost = Rs. {best_cost}")
+
+    print("\nOptimized schedule:")
+    for emp_idx, shift_idx in enumerate(best_schedule, start=1):
+        print(f"Employee {emp_idx}: {shift_name(shift_idx)}")
+
+    print(f"\nMinimum cost: Rs. {best_cost}")
 
 
 if __name__ == "__main__":
@@ -100,24 +114,23 @@ if __name__ == "__main__":
 
 """
 Sample Output (using default inputs):
-=== Genetic Algorithm for Function Optimization ===
-Maximizing f(x) = -x^2 + 10x
+=== Genetic Algorithm: Employee Shift Scheduling ===
 
+Enter number of employees [default 3]:
+Enter number of shifts [default 3]:
 Enter population size [default 20]:
-Enter mutation rate (0-1) [default 0.1]:
-Enter crossover rate (0-1) [default 0.8]:
-Enter number of generations [default 30]:
-Enter lower bound of x [default 0.0]:
-Enter upper bound of x [default 10.0]:
-Generation   1 | Best x = 4.788323 | Best f(x) = 24.955193
-Generation   5 | Best x = 4.994960 | Best f(x) = 24.999975
-Generation  10 | Best x = 4.994960 | Best f(x) = 24.999975
-Generation  15 | Best x = 4.994960 | Best f(x) = 24.999975
-Generation  20 | Best x = 4.994960 | Best f(x) = 24.999975
-Generation  25 | Best x = 4.994960 | Best f(x) = 24.999975
-Generation  30 | Best x = 4.994960 | Best f(x) = 24.999975
+Enter generations [default 100]:
+Generation   1 | Best Cost = Rs. 1500
+Generation  20 | Best Cost = Rs. 1500
+Generation  40 | Best Cost = Rs. 1500
+Generation  60 | Best Cost = Rs. 1500
+Generation  80 | Best Cost = Rs. 1500
+Generation 100 | Best Cost = Rs. 1500
 
---- Best Solution Found ---
-x = 4.994960
-f(x) = 24.999975
+Optimized schedule:
+Employee 1: Morning
+Employee 2: Afternoon
+Employee 3: Night
+
+Minimum cost: Rs. 1500
 """

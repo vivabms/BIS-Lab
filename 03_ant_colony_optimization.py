@@ -1,10 +1,13 @@
-"""Ant Colony Optimization (ACO) for the Traveling Salesman Problem (TSP).
+"""Ant Colony Optimization (ACO) for Delivery Vehicle Routing (TSP).
 
-Finds the shortest route visiting all cities and returning to the origin city.
+Finds the shortest closed route for a delivery vehicle visiting all cities
+and returning to the starting city.
 """
 
 import math
 import random
+
+DEFAULT_COORDS = [(0.0, 0.0), (0.0, 3.0), (4.0, 3.0), (4.0, 0.0)]
 
 
 def get_input(prompt: str, default, cast_type):
@@ -12,36 +15,51 @@ def get_input(prompt: str, default, cast_type):
     return cast_type(raw) if raw else default
 
 
+def city_label(index: int) -> str:
+    return chr(ord("A") + index) if index < 26 else f"C{index + 1}"
+
+
 def euclidean_distance(c1: tuple[float, float], c2: tuple[float, float]) -> float:
     return math.hypot(c1[0] - c2[0], c1[1] - c2[1])
 
 
 def get_cities() -> list[tuple[float, float]]:
-    default_cities = [(0.0, 0.0), (1.0, 5.0), (5.0, 2.0), (6.0, 6.0), (8.0, 3.0)]
-    choice = input("Use default 5 sample cities? (y/n) [default y]: ").strip().lower()
-    if choice in ("", "y", "yes"):
-        return default_cities
-
-    n = get_input("Enter number of cities", 5, int)
+    num_cities = max(3, get_input("Enter number of cities", 4, int))
+    print("Enter coordinates (x y):")
     cities = []
-    for i in range(n):
-        raw = input(f"Enter x y coordinates for City {i} (space-separated): ").strip()
-        x_str, y_str = raw.split()
+    for i in range(num_cities):
+        label = city_label(i)
+        if num_cities == 4 and i < len(DEFAULT_COORDS):
+            dx, dy = DEFAULT_COORDS[i]
+            raw = input(f"{label} [default {int(dx)} {int(dy)}]: ").strip()
+            x_str, y_str = raw.split() if raw else (str(dx), str(dy))
+        else:
+            raw = input(f"{label}: ").strip()
+            x_str, y_str = raw.split()
         cities.append((float(x_str), float(y_str)))
     return cities
 
 
-def tour_length(tour: list[int], dist_matrix: list[list[float]]) -> float:
-    total = 0.0
-    for i in range(len(tour)):
-        total += dist_matrix[tour[i]][tour[(i + 1) % len(tour)]]
-    return total
+def route_distance(route: list[int], dist_matrix: list[list[float]]) -> float:
+    return sum(dist_matrix[route[i]][route[(i + 1) % len(route)]] for i in range(len(route)))
+
+
+def format_route(route: list[int]) -> str:
+    start_pos = route.index(0)
+    rotated = route[start_pos:] + route[:start_pos]
+    if len(rotated) > 2 and rotated[-1] < rotated[1]:
+        rotated = [rotated[0]] + list(reversed(rotated[1:]))
+    return " -> ".join(city_label(c) for c in rotated + [rotated[0]])
+
+
+def format_distance(dist: float) -> str:
+    return f"{int(round(dist))} km" if math.isclose(dist, round(dist), abs_tol=1e-6) else f"{dist:.2f} km"
 
 
 def main():
-    print("=== Ant Colony Optimization (ACO) for TSP ===\n")
+    print("=== Ant Colony Optimization: Delivery Route (TSP) ===\n")
 
-    # 1. Define the Problem
+    # Input cities, coordinates, ants, and iterations
     cities = get_cities()
     num_cities = len(cities)
     dist_matrix = [
@@ -49,76 +67,66 @@ def main():
         for i in range(num_cities)
     ]
 
-    # 2. Initialize Parameters
-    num_ants = get_input("Enter number of ants", 10, int)
-    alpha = get_input("Enter pheromone importance (alpha)", 1.0, float)
-    beta = get_input("Enter heuristic importance (beta)", 2.0, float)
-    rho = get_input("Enter evaporation rate (rho, 0-1)", 0.5, float)
-    init_pheromone = get_input("Enter initial pheromone value", 1.0, float)
-    iterations = get_input("Enter number of iterations", 30, int)
+    num_ants = max(1, get_input("Enter number of ants", 20, int))
+    iterations = max(1, get_input("Enter iterations", 100, int))
 
-    pheromones = [[init_pheromone for _ in range(num_cities)] for _ in range(num_cities)]
-    best_tour = None
-    best_length = float("inf")
+    alpha, beta, rho = 1.0, 2.0, 0.5
+    pheromones = [[1.0 for _ in range(num_cities)] for _ in range(num_cities)]
+    best_route = None
+    best_distance = float("inf")
 
-    # 5. Iterate
+    # Run ACO iterations
     for it in range(1, iterations + 1):
-        all_tours = []
-        all_lengths = []
+        all_routes = []
+        all_distances = []
 
-        # 3. Construct Solutions
         for _ in range(num_ants):
             start = random.randrange(num_cities)
-            tour = [start]
+            route = [start]
             unvisited = set(range(num_cities)) - {start}
 
             while unvisited:
-                curr = tour[-1]
-                weights = []
+                curr = route[-1]
                 candidates = list(unvisited)
+                weights = []
                 for nxt in candidates:
                     dist = dist_matrix[curr][nxt]
                     eta = 1.0 / dist if dist > 0 else 1e6
-                    tau = pheromones[curr][nxt]
-                    weights.append((tau ** alpha) * (eta ** beta))
+                    weights.append((pheromones[curr][nxt] ** alpha) * (eta ** beta))
 
-                total_weight = sum(weights)
-                if total_weight == 0:
-                    next_city = random.choice(candidates)
-                else:
-                    next_city = random.choices(candidates, weights=weights, k=1)[0]
-
-                tour.append(next_city)
+                next_city = (
+                    random.choices(candidates, weights=weights, k=1)[0]
+                    if sum(weights) > 0
+                    else random.choice(candidates)
+                )
+                route.append(next_city)
                 unvisited.remove(next_city)
 
-            length = tour_length(tour, dist_matrix)
-            all_tours.append(tour)
-            all_lengths.append(length)
+            dist = route_distance(route, dist_matrix)
+            all_routes.append(route)
+            all_distances.append(dist)
 
-            if length < best_length:
-                best_length = length
-                best_tour = tour[:]
+            if dist < best_distance:
+                best_distance = dist
+                best_route = route[:]
 
-        # 4. Update Pheromones
+        # Evaporate and deposit pheromones
         for i in range(num_cities):
             for j in range(num_cities):
                 pheromones[i][j] *= (1.0 - rho)
 
-        for tour, length in zip(all_tours, all_lengths):
-            deposit = 1.0 / length if length > 0 else 1.0
+        for route, dist in zip(all_routes, all_distances):
+            deposit = 1.0 / dist if dist > 0 else 1.0
             for i in range(num_cities):
-                a, b = tour[i], tour[(i + 1) % num_cities]
+                a, b = route[i], route[(i + 1) % num_cities]
                 pheromones[a][b] += deposit
                 pheromones[b][a] += deposit
 
-        if it == 1 or it % 5 == 0 or it == iterations:
-            print(f"Iteration {it:3d} | Best Route = {best_tour + [best_tour[0]]} | Best Distance = {best_length:.4f}")
+        if it == 1 or it % 20 == 0 or it == iterations:
+            print(f"Iteration {it:3d} | Best Route = {format_route(best_route)} | Distance = {format_distance(best_distance)}")
 
-    # 6. Output the Best Solution
-    print("\n--- Best Solution Found ---")
-    print(f"Cities: {cities}")
-    print(f"Optimal Route: {best_tour + [best_tour[0]]}")
-    print(f"Shortest Distance: {best_length:.4f}")
+    print(f"\nBest route: {format_route(best_route)}")
+    print(f"Minimum distance: {format_distance(best_distance)}")
 
 
 if __name__ == "__main__":
@@ -127,25 +135,23 @@ if __name__ == "__main__":
 
 """
 Sample Output (using default inputs):
-=== Ant Colony Optimization (ACO) for TSP ===
+=== Ant Colony Optimization: Delivery Route (TSP) ===
 
-Use default 5 sample cities? (y/n) [default y]:
-Enter number of ants [default 10]:
-Enter pheromone importance (alpha) [default 1.0]:
-Enter heuristic importance (beta) [default 2.0]:
-Enter evaporation rate (rho, 0-1) [default 0.5]:
-Enter initial pheromone value [default 1.0]:
-Enter number of iterations [default 30]:
-Iteration   1 | Best Route = [4, 2, 0, 1, 3, 4] | Best Distance = 22.3510
-Iteration   5 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
-Iteration  10 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
-Iteration  15 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
-Iteration  20 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
-Iteration  25 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
-Iteration  30 | Best Route = [0, 1, 3, 4, 2, 0] | Best Distance = 22.3510
+Enter number of cities [default 4]:
+Enter coordinates (x y):
+A [default 0 0]:
+B [default 0 3]:
+C [default 4 3]:
+D [default 4 0]:
+Enter number of ants [default 20]:
+Enter iterations [default 100]:
+Iteration   1 | Best Route = A -> B -> C -> D -> A | Distance = 14 km
+Iteration  20 | Best Route = A -> B -> C -> D -> A | Distance = 14 km
+Iteration  40 | Best Route = A -> B -> C -> D -> A | Distance = 14 km
+Iteration  60 | Best Route = A -> B -> C -> D -> A | Distance = 14 km
+Iteration  80 | Best Route = A -> B -> C -> D -> A | Distance = 14 km
+Iteration 100 | Best Route = A -> B -> C -> D -> A | Distance = 14 km
 
---- Best Solution Found ---
-Cities: [(0.0, 0.0), (1.0, 5.0), (5.0, 2.0), (6.0, 6.0), (8.0, 3.0)]
-Optimal Route: [0, 1, 3, 4, 2, 0]
-Shortest Distance: 22.3510
+Best route: A -> B -> C -> D -> A
+Minimum distance: 14 km
 """

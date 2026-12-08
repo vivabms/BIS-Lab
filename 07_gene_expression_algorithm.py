@@ -1,15 +1,23 @@
-"""Optimization via Gene Expression Algorithm (GEA).
+"""Gene Expression Algorithm (GEA) for House Price Prediction.
 
-Translates binary genetic sequences into real-valued solutions to minimize f(x, y) = (x - 2)^2 + (y + 3)^2.
+Evolves binary chromosomes that express into mathematical pricing formulas
+from historical house data (Area, Bedrooms -> Price).
 """
 
 import random
 
+# Historical house data: (Area in sq.ft, Bedrooms, Price in Rs.)
+HOUSE_DATA = [
+    (800, 1, 4_200_000),
+    (1000, 3, 5_600_000),
+    (1200, 2, 6_400_000),
+    (1200, 3, 6_600_000),
+    (1500, 4, 8_300_000),
+    (1800, 2, 9_400_000),
+    (2000, 4, 10_800_000),
+]
 
-# 1. Define the Problem
-def objective_function(x: float, y: float) -> float:
-    """Function to minimize: f(x, y) = (x - 2)^2 + (y + 3)^2 (min at (2, -3) -> 0)."""
-    return (x - 2.0) ** 2 + (y + 3.0) ** 2
+CHROMOSOME_LENGTH = 15  # 5 bits (Area coeff) + 1 bit (op) + 5 bits (Bedrooms coeff) + 4 bits (bias)
 
 
 def get_input(prompt: str, default, cast_type):
@@ -17,103 +25,144 @@ def get_input(prompt: str, default, cast_type):
     return cast_type(raw) if raw else default
 
 
-# 8. Gene Expression: Translate genetic sequence into functional solution
-def express_gene(sequence: list[int], low: float = -10.0, high: float = 10.0) -> tuple[float, float]:
-    """Decode binary gene sequence into two real numbers (x, y) in [low, high]."""
-    half = len(sequence) // 2
-    max_val = (1 << half) - 1
-
-    x_bits = sequence[:half]
-    y_bits = sequence[half:]
-
-    x_int = int("".join(map(str, x_bits)), 2)
-    y_int = int("".join(map(str, y_bits)), 2)
-
-    x = low + (x_int / max_val) * (high - low)
-    y = low + (y_int / max_val) * (high - low)
-    return x, y
-
-
-def tournament_selection(population, fitnesses, k: int = 3):
-    selected = random.sample(list(zip(population, fitnesses)), k=min(k, len(population)))
-    return min(selected, key=lambda item: item[1])[0][:]
+def format_inr(amount: float) -> str:
+    """Format an integer Rupee amount using the Indian numbering system."""
+    n = int(round(amount))
+    sign = "-" if n < 0 else ""
+    s = str(abs(n))
+    if len(s) <= 3:
+        return f"Rs. {sign}{s}"
+    last_three = s[-3:]
+    rest = s[:-3]
+    groups = []
+    while len(rest) > 2:
+        groups.append(rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        groups.append(rest)
+    return f"Rs. {sign}{','.join(reversed(groups))},{last_three}"
 
 
-def crossover(p1: list[int], p2: list[int], rate: float) -> tuple[list[int], list[int]]:
+def gray_to_int(bits: list[int]) -> int:
+    """Decode a Gray-coded bit slice into an integer to avoid Hamming cliffs."""
+    gray = int("".join(map(str, bits)), 2)
+    value = gray
+    shift = gray >> 1
+    while shift:
+        value ^= shift
+        shift >>= 1
+    return value
+
+
+def express_gene(chromosome: list[int]) -> tuple[int, str, int, int]:
+    """Express binary chromosome into (w_area, op, w_bedrooms, bias)."""
+    area_idx = gray_to_int(chromosome[0:5])
+    op = "+" if chromosome[5] == 0 else "-"
+    bed_idx = gray_to_int(chromosome[6:11])
+    bias_idx = gray_to_int(chromosome[11:15])
+
+    w_area = area_idx * 500
+    w_bed = bed_idx * 50_000
+    bias = (bias_idx - 7) * 100_000
+    return w_area, op, w_bed, bias
+
+
+def evaluate_formula(params: tuple[int, str, int, int], area: float, bedrooms: int) -> float:
+    w_area, op, w_bed, bias = params
+    bed_term = w_bed * bedrooms if op == "+" else -w_bed * bedrooms
+    return w_area * area + bed_term + bias
+
+
+def format_formula(params: tuple[int, str, int, int]) -> str:
+    w_area, op, w_bed, bias = params
+    formula = f"Price = {w_area} * Area {op} {w_bed} * Bedrooms"
+    if bias > 0:
+        formula += f" + {bias}"
+    elif bias < 0:
+        formula += f" - {abs(bias)}"
+    return formula
+
+
+def prediction_error(chromosome: list[int]) -> float:
+    params = express_gene(chromosome)
+    total_err = sum(
+        abs(evaluate_formula(params, area, beds) - price)
+        for area, beds, price in HOUSE_DATA
+    )
+    return total_err / len(HOUSE_DATA)
+
+
+def tournament_selection(population: list[list[int]], errors: list[float], k: int = 3) -> list[int]:
+    candidates = random.sample(list(zip(population, errors)), k=min(k, len(population)))
+    return min(candidates, key=lambda item: item[1])[0][:]
+
+
+def crossover(p1: list[int], p2: list[int], rate: float = 0.85) -> tuple[list[int], list[int]]:
     if random.random() < rate and len(p1) > 1:
-        pt = random.randint(1, len(p1) - 1)
-        return p1[:pt] + p2[pt:], p2[:pt] + p1[pt:]
+        c1, c2 = [], []
+        for b1, b2 in zip(p1, p2):
+            if random.random() < 0.5:
+                c1.append(b1)
+                c2.append(b2)
+            else:
+                c1.append(b2)
+                c2.append(b1)
+        return c1, c2
     return p1[:], p2[:]
 
 
-def mutate(seq: list[int], rate: float) -> list[int]:
-    return [1 - bit if random.random() < rate else bit for bit in seq]
+def mutate(chromosome: list[int], rate: float = 0.12) -> list[int]:
+    return [1 - bit if random.random() < rate else bit for bit in chromosome]
 
 
 def main():
-    print("=== Gene Expression Algorithm (GEA) ===")
-    print("Minimizing f(x, y) = (x - 2)^2 + (y + 3)^2\n")
+    print("=== Gene Expression Algorithm: House Price Prediction ===\n")
 
-    # 2. Initialize Parameters
-    pop_size = get_input("Enter population size", 20, int)
-    num_genes = get_input("Enter number of genes (even number, e.g. 16)", 16, int)
-    if num_genes < 4:
-        num_genes = 4
-    if num_genes % 2 != 0:
-        num_genes += 1
-    mutation_rate = get_input("Enter mutation rate (0-1)", 0.05, float)
-    crossover_rate = get_input("Enter crossover rate (0-1)", 0.8, float)
-    generations = get_input("Enter number of generations", 40, int)
+    # Input population size, generations, and target house features
+    pop_size = max(2, get_input("Enter population size", 20, int))
+    generations = max(1, get_input("Enter number of generations", 100, int))
+    area = get_input("Enter house area (sq.ft)", 1200.0, float)
+    bedrooms = get_input("Enter number of bedrooms", 3, int)
 
-    # 3. Initialize Population
-    population = [[random.randint(0, 1) for _ in range(num_genes)] for _ in range(pop_size)]
+    # Initialize random chromosomes
+    population = [
+        [random.randint(0, 1) for _ in range(CHROMOSOME_LENGTH)]
+        for _ in range(pop_size)
+    ]
 
-    best_seq = population[0][:]
-    best_solution = express_gene(best_seq)
-    best_fitness = objective_function(*best_solution)
+    best_chrom = population[0][:]
+    best_error = prediction_error(best_chrom)
 
-    # 9. Iterate
+    # Evolve expression formulas
     for gen in range(1, generations + 1):
-        # 4. Evaluate Fitness (with Gene Expression)
-        solutions = [express_gene(seq) for seq in population]
-        fitnesses = [objective_function(x, y) for x, y in solutions]
+        errors = [prediction_error(chrom) for chrom in population]
 
-        for seq, sol, fit in zip(population, solutions, fitnesses):
-            if fit < best_fitness:
-                best_fitness = fit
-                best_solution = sol
-                best_seq = seq[:]
+        for chrom, err in zip(population, errors):
+            if err < best_error:
+                best_error = err
+                best_chrom = chrom[:]
 
-        new_population = []
+        # Elitism: preserve best chromosome
+        new_population = [best_chrom[:]]
         while len(new_population) < pop_size:
-            # 5. Selection
-            p1 = tournament_selection(population, fitnesses)
-            p2 = tournament_selection(population, fitnesses)
-
-            # 6. Crossover
-            c1, c2 = crossover(p1, p2, crossover_rate)
-
-            # 7. Mutation
-            c1 = mutate(c1, mutation_rate)
-            c2 = mutate(c2, mutation_rate)
-
-            new_population.append(c1)
+            p1 = tournament_selection(population, errors)
+            p2 = tournament_selection(population, errors)
+            c1, c2 = crossover(p1, p2)
+            new_population.append(mutate(c1))
             if len(new_population) < pop_size:
-                new_population.append(c2)
+                new_population.append(mutate(c2))
 
         population = new_population
 
-        if gen == 1 or gen % 10 == 0 or gen == generations:
-            print(
-                f"Generation {gen:3d} | Expressed (x, y) = ({best_solution[0]:.6f}, {best_solution[1]:.6f}) "
-                f"| Best f(x, y) = {best_fitness:.6f}"
-            )
+        if gen == 1 or gen % 20 == 0 or gen == generations:
+            print(f"Generation {gen:3d} | Best MAE = {format_inr(best_error)}")
 
-    # 10. Output the Best Solution
-    print("\n--- Best Solution Found ---")
-    print(f"Best Genetic Sequence: {''.join(map(str, best_seq))}")
-    print(f"Expressed Solution (x, y) = ({best_solution[0]:.6f}, {best_solution[1]:.6f})")
-    print(f"f(x, y) = {best_fitness:.6f}")
+    best_params = express_gene(best_chrom)
+    predicted_price = evaluate_formula(best_params, area, bedrooms)
+
+    print("\nBest formula:")
+    print(format_formula(best_params))
+    print(f"\nPredicted house price: {format_inr(predicted_price)}")
 
 
 if __name__ == "__main__":
@@ -122,22 +171,21 @@ if __name__ == "__main__":
 
 """
 Sample Output (using default inputs):
-=== Gene Expression Algorithm (GEA) ===
-Minimizing f(x, y) = (x - 2)^2 + (y + 3)^2
+=== Gene Expression Algorithm: House Price Prediction ===
 
 Enter population size [default 20]:
-Enter number of genes (even number, e.g. 16) [default 16]:
-Enter mutation rate (0-1) [default 0.05]:
-Enter crossover rate (0-1) [default 0.8]:
-Enter number of generations [default 40]:
-Generation   1 | Expressed (x, y) = (2.941176, -1.137255) | Best f(x, y) = 4.355632
-Generation  10 | Expressed (x, y) = (2.078431, -3.333333) | Best f(x, y) = 0.117263
-Generation  20 | Expressed (x, y) = (2.078431, -3.019608) | Best f(x, y) = 0.006536
-Generation  30 | Expressed (x, y) = (2.000000, -3.019608) | Best f(x, y) = 0.000384
-Generation  40 | Expressed (x, y) = (2.000000, -3.019608) | Best f(x, y) = 0.000384
+Enter number of generations [default 100]:
+Enter house area (sq.ft) [default 1200.0]:
+Enter number of bedrooms [default 3]:
+Generation   1 | Best MAE = Rs. 6,21,429
+Generation  20 | Best MAE = Rs. 0
+Generation  40 | Best MAE = Rs. 0
+Generation  60 | Best MAE = Rs. 0
+Generation  80 | Best MAE = Rs. 0
+Generation 100 | Best MAE = Rs. 0
 
---- Best Solution Found ---
-Best Genetic Sequence: 1001100101011001
-Expressed Solution (x, y) = (2.000000, -3.019608)
-f(x, y) = 0.000384
+Best formula:
+Price = 5000 * Area + 200000 * Bedrooms
+
+Predicted house price: Rs. 66,00,000
 """

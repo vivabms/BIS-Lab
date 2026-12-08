@@ -1,21 +1,38 @@
-"""Cuckoo Search (CS) for Function Optimization.
+"""Cuckoo Search (CS) for Optimal Delivery Warehouse Placement.
 
-Uses Lévy flights to minimize f(x, y) = (x - 3)^2 + (y + 2)^2.
+Uses Lévy flights and nest abandonment to find the warehouse coordinates (x, y)
+that minimize total daily delivery distance to customer demand zones.
 """
 
 import math
 import random
 
 
-# 1. Define the Problem
-def objective_function(pos: list[float]) -> float:
-    """Function to minimize: f(x, y) = (x - 3)^2 + (y + 2)^2 (min at (3, -2) -> 0)."""
-    return (pos[0] - 3.0) ** 2 + (pos[1] + 2.0) ** 2
-
-
 def get_input(prompt: str, default, cast_type):
     raw = input(f"{prompt} [default {default}]: ").strip()
     return cast_type(raw) if raw else default
+
+
+def build_customer_zones(width: float, length: float) -> list[tuple[float, float, int]]:
+    """Return customer zones as (x, y, daily_orders) scaled to the city area."""
+    normalized_zones = [
+        (0.20, 0.30, 15),
+        (0.40, 0.70, 20),
+        (0.60, 0.50, 30),
+        (0.80, 0.30, 15),
+        (0.55, 0.25, 20),
+    ]
+    return [(nx * width, ny * length, orders) for nx, ny, orders in normalized_zones]
+
+
+def delivery_distance(pos: list[float], zones: list[tuple[float, float, int]]) -> float:
+    """Compute weighted average delivery distance (km) per order."""
+    total_orders = sum(orders for _, _, orders in zones)
+    weighted_dist = sum(
+        orders * math.hypot(pos[0] - zx, pos[1] - zy)
+        for zx, zy, orders in zones
+    )
+    return weighted_dist / total_orders
 
 
 def levy_flight(dims: int, beta: float = 1.5) -> list[float]:
@@ -30,69 +47,65 @@ def levy_flight(dims: int, beta: float = 1.5) -> list[float]:
     for _ in range(dims):
         u = random.gauss(0, sigma_u)
         v = random.gauss(0, 1)
-        step = u / (abs(v) ** (1 / beta))
-        steps.append(step)
+        steps.append(u / (abs(v) ** (1 / beta)))
     return steps
 
 
 def main():
-    print("=== Cuckoo Search (CS) Optimization ===")
-    print("Minimizing f(x, y) = (x - 3)^2 + (y + 2)^2\n")
+    print("=== Cuckoo Search: Delivery Warehouse Placement ===\n")
 
-    # 2. Initialize Parameters
-    num_nests = get_input("Enter number of nests", 20, int)
+    # Input city dimensions, nests, discovery rate, and iterations
+    width = max(1.0, get_input("Enter city area width (km)", 10.0, float))
+    length = max(1.0, get_input("Enter city area length (km)", 10.0, float))
+    num_nests = max(2, get_input("Enter number of nests", 20, int))
     pa = get_input("Enter discovery probability (pa, 0-1)", 0.25, float)
-    iterations = get_input("Enter number of iterations", 50, int)
+    iterations = max(1, get_input("Enter iterations", 100, int))
 
-    bounds = (-10.0, 10.0)
-    dims = 2
+    zones = build_customer_zones(width, length)
+    limits = (width, length)
 
-    # 3. Initialize Population
-    nests = [[random.uniform(*bounds) for _ in range(dims)] for _ in range(num_nests)]
-    # 4. Evaluate Fitness
-    fitness = [objective_function(nest) for nest in nests]
+    # Initialize random nest locations
+    nests = [[random.uniform(0.0, width), random.uniform(0.0, length)] for _ in range(num_nests)]
+    distances = [delivery_distance(nest, zones) for nest in nests]
 
-    best_idx = min(range(num_nests), key=lambda i: fitness[i])
+    best_idx = min(range(num_nests), key=lambda i: distances[i])
     best_nest = nests[best_idx][:]
-    best_fitness = fitness[best_idx]
+    best_dist = distances[best_idx]
 
-    # 7. Iterate
+    # Optimize warehouse location via Lévy flights
     for it in range(1, iterations + 1):
-        # 5. Generate New Solutions via Lévy flights
         for i in range(num_nests):
-            step = levy_flight(dims)
+            step = levy_flight(2)
             candidate = [
-                max(bounds[0], min(bounds[1], nests[i][d] + 0.1 * step[d] * (nests[i][d] - best_nest[d])))
-                for d in range(dims)
+                max(0.0, min(limits[d], nests[i][d] + 0.1 * step[d] * (nests[i][d] - best_nest[d])))
+                for d in range(2)
             ]
-            cand_fit = objective_function(candidate)
+            cand_dist = delivery_distance(candidate, zones)
             j = random.randrange(num_nests)
-            if cand_fit < fitness[j]:
+            if cand_dist < distances[j]:
                 nests[j] = candidate
-                fitness[j] = cand_fit
+                distances[j] = cand_dist
 
-        # 6. Abandon Worst Nests
+        # Abandon worst nests and build new ones
         num_abandon = max(1, int(pa * num_nests))
-        worst_indices = sorted(range(num_nests), key=lambda i: fitness[i], reverse=True)[:num_abandon]
+        worst_indices = sorted(range(num_nests), key=lambda i: distances[i], reverse=True)[:num_abandon]
         for idx in worst_indices:
-            nests[idx] = [random.uniform(*bounds) for _ in range(dims)]
-            fitness[idx] = objective_function(nests[idx])
+            nests[idx] = [random.uniform(0.0, width), random.uniform(0.0, length)]
+            distances[idx] = delivery_distance(nests[idx], zones)
 
-        curr_best_idx = min(range(num_nests), key=lambda i: fitness[i])
-        if fitness[curr_best_idx] < best_fitness:
-            best_fitness = fitness[curr_best_idx]
+        curr_best_idx = min(range(num_nests), key=lambda i: distances[i])
+        if distances[curr_best_idx] < best_dist:
+            best_dist = distances[curr_best_idx]
             best_nest = nests[curr_best_idx][:]
 
-        if it == 1 or it % 10 == 0 or it == iterations:
+        if it == 1 or it % 20 == 0 or it == iterations:
             print(
-                f"Iteration {it:3d} | Best Nest = ({best_nest[0]:.6f}, {best_nest[1]:.6f}) "
-                f"| Best f(x, y) = {best_fitness:.6f}"
+                f"Iteration {it:3d} | Best Location = ({best_nest[0]:.2f}, {best_nest[1]:.2f}) "
+                f"| Avg Delivery Distance = {best_dist:.2f} km"
             )
 
-    # 8. Output the Best Solution
-    print("\n--- Best Solution Found ---")
-    print(f"Position (x, y) = ({best_nest[0]:.6f}, {best_nest[1]:.6f})")
-    print(f"f(x, y) = {best_fitness:.6f}")
+    print(f"\nBest warehouse location: ({best_nest[0]:.1f}, {best_nest[1]:.1f})")
+    print(f"Minimum average delivery distance: {best_dist:.2f} km")
 
 
 if __name__ == "__main__":
@@ -101,20 +114,20 @@ if __name__ == "__main__":
 
 """
 Sample Output (using default inputs):
-=== Cuckoo Search (CS) Optimization ===
-Minimizing f(x, y) = (x - 3)^2 + (y + 2)^2
+=== Cuckoo Search: Delivery Warehouse Placement ===
 
+Enter city area width (km) [default 10.0]:
+Enter city area length (km) [default 10.0]:
 Enter number of nests [default 20]:
 Enter discovery probability (pa, 0-1) [default 0.25]:
-Enter number of iterations [default 50]:
-Iteration   1 | Best Nest = (4.712487, -5.344710) | Best f(x, y) = 14.119698
-Iteration  10 | Best Nest = (2.616851, -2.467380) | Best f(x, y) = 0.365247
-Iteration  20 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
-Iteration  30 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
-Iteration  40 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
-Iteration  50 | Best Nest = (3.063410, -2.187506) | Best f(x, y) = 0.039179
+Enter iterations [default 100]:
+Iteration   1 | Best Location = (5.19, 4.83) | Avg Delivery Distance = 2.27 km
+Iteration  20 | Best Location = (5.19, 4.83) | Avg Delivery Distance = 2.27 km
+Iteration  40 | Best Location = (5.19, 4.83) | Avg Delivery Distance = 2.27 km
+Iteration  60 | Best Location = (6.01, 4.99) | Avg Delivery Distance = 2.18 km
+Iteration  80 | Best Location = (6.01, 4.99) | Avg Delivery Distance = 2.18 km
+Iteration 100 | Best Location = (6.01, 4.99) | Avg Delivery Distance = 2.18 km
 
---- Best Solution Found ---
-Position (x, y) = (3.063410, -2.187506)
-f(x, y) = 0.039179
+Best warehouse location: (6.0, 5.0)
+Minimum average delivery distance: 2.18 km
 """
